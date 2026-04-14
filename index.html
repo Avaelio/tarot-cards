@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>秘境塔罗占卜 | Mystic Tarot</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+        /* 基础网页设定与 3D 动画必需的自定义样式 */
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #0f0518;
+            color: #e2e8f0;
+        }
+        
+        .tarot-bg {
+            background-color: #1a0b2e;
+            background-image: radial-gradient(circle at 50% 30%, #2a1b4e 0%, #0f0518 100%);
+            background-attachment: fixed;
+        }
+
+        .card-back-pattern {
+            background-image:
+              linear-gradient(45deg, #1e103c 25%, transparent 25%, transparent 75%, #1e103c 75%, #1e103c),
+              linear-gradient(45deg, #1e103c 25%, transparent 25%, transparent 75%, #1e103c 75%, #1e103c);
+            background-size: 20px 20px;
+            background-position: 0 0, 10px 10px;
+        }
+
+        /* 3D 翻转相关样式 */
+        .perspective { perspective: 1000px; }
+        .preserve-3d { transform-style: preserve-3d; }
+        .backface-hidden { backface-visibility: hidden; }
+        .rotate-y-180 { transform: rotateY(180deg); }
+
+        /* 入场动画 */
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in-up {
+            animation: fadeInUp 0.8s ease-out forwards;
+        }
+        
+        /* 隐藏滚动条但允许滚动 */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // --- 内置 SVG 图标组件 ---
+        const SparklesIcon = ({ className }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"/></svg>
+        );
+        const MoonIcon = ({ className }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        );
+        const InfoIcon = ({ className }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+        );
+        const ChevronDownIcon = ({ className }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="m6 9 6 6 6-6"/></svg>
+        );
+        const RefreshIcon = ({ className }) => (
+            <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+        );
+
+        // --- 塔罗牌数据 (22张大阿尔卡纳) ---
+        const MAJOR_ARCANA = [
+            { id: 0, romanId: '0', name: '愚者 The Fool', up: '代表新的开始、充满无限可能、自由、随性、天真以及对未知的探索。建议你放下包袱，勇敢迈出第一步。', rev: '可能意味着盲目冲动、鲁莽行事、过度天真导致错失良机，或是在关键时刻逃避责任。' },
+            { id: 1, romanId: 'I', name: '魔术师 The Magician', up: '象征着创造力、沟通能力、主动出击以及将想法化为现实的能力。你拥有实现目标所需的所有资源。', rev: '暗示着能力未得到充分发挥、缺乏行动力、被虚幻的表象欺骗，或是存在沟通障碍。' },
+            { id: 2, romanId: 'II', name: '女祭司 The High Priestess', up: '代表直觉、潜意识、神秘、智慧与内省。建议你静下心来，倾听内心的声音，答案就在你的直觉之中。', rev: '可能意味着你正在忽视自己的直觉，或是隐藏的秘密即将暴露，也可能代表缺乏洞察力。' },
+            { id: 3, romanId: 'III', name: '女皇 The Empress', up: '象征丰收、孕育、强烈的母性、美的享受与物质上的富足。这是一个充满爱与创造力的繁荣时期。', rev: '暗示过度溺爱、物质上的奢靡、感情上的依赖，或是某种创造力与发展的停滞。' },
+            { id: 4, romanId: 'IV', name: '皇帝 The Emperor', up: '代表绝对的权威、秩序、规则的建立、稳固的结构以及理性的领导力。你需要保持纪律与掌控力。', rev: '可能演变为暴政、过度固执、缺乏自律、或是对权力的滥用与控制欲过强。' },
+            { id: 5, romanId: 'V', name: '教皇 The Hierophant', up: '象征信仰、传统价值观、精神层面的教导、团队与体制。建议你寻求专业建议或遵循传统路径。', rev: '意味着盲目顺从、被教条主义束缚，或是打破传统常规、挑战既有权威的冲动。' },
+            { id: 6, romanId: 'VI', name: '恋人 The Lovers', up: '代表美好的爱情、人际关系的结合、和谐，以及面临重大价值观选择时的契合。', rev: '暗示关系出现裂痕、面临诱惑、做出了错误的决定，或是感情中的不平衡。' },
+            { id: 7, romanId: 'VII', name: '战车 The Chariot', up: '象征胜利、强大的意志力、克服重重困难取得进展。保持专注和自信，你就能掌控全局。', rev: '可能意味着局势失控、受挫、方向错误、或是内心冲突导致的停滞不前。' },
+            { id: 8, romanId: 'VIII', name: '力量 Strength', up: '代表温柔而坚定的内心力量、勇气、耐心以及用爱驯服本能的智慧。', rev: '暗示内心的软弱、缺乏自信、失去自我控制，或是被恐惧和欲望所支配。' },
+            { id: 9, romanId: 'IX', name: '隐士 The Hermit', up: '象征独处、深刻的内省、寻求内在的真理与智慧的指引。这是一个需要暂时退下火线，向内探索的时期。', rev: '可能演变为孤立无援、过度逃避现实、偏执，或是拒绝接受他人的善意帮助。' },
+            { id: 10, romanId: 'X', name: '命运之轮 Wheel Fortune', up: '代表命运的转机、不可避免的循环、好运降临以及顺应时代的变迁。', rev: '暗示着运势的低谷、遭遇倒霉事件、抗拒改变或是面对无法掌控的命运感到无力。' },
+            { id: 11, romanId: 'XI', name: '正义 Justice', up: '象征公平、法律、因果报应以及理性的平衡。做出的决定将带来公正的结果。', rev: '意味着遭遇不公、偏见、逃避应尽的责任，或是在纠纷中处于不利地位。' },
+            { id: 12, romanId: 'XII', name: '倒吊人 The Hanged Man', up: '代表自愿的牺牲、换位思考的智慧、以及为了长远目标而接受暂时的停顿。', rev: '暗示无谓的牺牲、陷入无意义的挣扎、视角狭隘无法看清全局，或是钻牛角尖。' },
+            { id: 13, romanId: 'XIII', name: '死神 Death', up: '象征旧事物的彻底结束与新生的开始、深刻的转变与断舍离。放下过去才能迎接未来。', rev: '代表对改变的极度恐惧、停滞不前、无法放手旧有的人事物，导致痛苦延续。' },
+            { id: 14, romanId: 'XIV', name: '节制 Temperance', up: '代表完美的平衡、协调、自我净化以及耐心。你需要融合对立面，寻找中庸之道。', rev: '意味着生活或情绪失衡、走向极端、缺乏节制，或是不同力量之间的冲突。' },
+            { id: 15, romanId: 'XV', name: '恶魔 The Devil', up: '象征被欲望驱使、物质主义、成瘾以及自我设限的束缚。你可能被某种有害的关系或习惯困住。', rev: '代表终于觉醒，开始挣脱束缚、认清现实，并努力克服内心的诱惑与阴暗面。' },
+            { id: 16, romanId: 'XVI', name: '高塔 The Tower', up: '代表突如其来的剧变、既有价值观或结构的崩塌、以及打破虚假幻象的震撼教育。', rev: '暗示悬崖勒马、害怕并抗拒改变，或是灾难发生后的余波与持续的内心恐惧。' },
+            { id: 17, romanId: 'XVII', name: '星星 The Star', up: '象征希望、疗愈、宁静与灵感的涌现。在风暴过后，这是平和与重拾信念的时刻。', rev: '意味着感到绝望、深切的失望、缺乏信心，或是灵感枯竭、与内在指引断联。' },
+            { id: 18, romanId: 'XVIII', name: '月亮 The Moon', up: '代表隐藏的不安、迷茫、潜意识的恐惧以及充满幻觉与欺骗的环境。事物并非表面看来的那样。', rev: '暗示拨云见日、逐渐克服内在恐惧、真相大白，或是从长期的迷茫中苏醒。' },
+            { id: 19, romanId: 'XIX', name: '太阳 The Sun', up: '象征绝对的成功、充满活力的能量、纯粹的快乐以及真相的显露。一切都充满生机。', rev: '代表暂时的阴霾阻挡了阳光、过度盲目乐观、或是成功被延迟、活力略显不足。' },
+            { id: 20, romanId: 'XX', name: '审判 Judgement', up: '代表精神上的觉醒、重生的召唤、深刻的反省与原谅。过去的作为将得到总结。', rev: '意味着陷入自我怀疑、拒绝反省过去的错误、拖延重要的决定或是害怕被评判。' },
+            { id: 21, romanId: 'XXI', name: '世界 The World', up: '象征圆满的结局、阶段性的完成、精神与物质的整合，或是成功的旅行与世界级的成就。', rev: '暗示未能达成目标、缺少收尾工作、停滞不前，或是准备不足导致难以完美落幕。' }
+        ];
+
+        // --- 牌阵数据 ---
+        const SPREADS = [
+            {
+                id: 'single',
+                name: '每日单卡 (1张)',
+                desc: '最基础的占卜方式，适合用于获取每日的灵感指引，或对单一明确的问题寻求快速的肯定/否定及建议。',
+                layoutClass: 'flex justify-center',
+                positions: [
+                    { id: 0, name: '核心指引', colClass: '', meaning: '代表你当前问题的核心状况或给你的主要建议。' }
+                ]
+            },
+            {
+                id: 'time',
+                name: '圣三角牌阵 (3张)',
+                desc: '经典的线性牌阵，通过了解事件的过去、现在和未来，帮助你梳理事情的发展脉络和因果关系。',
+                layoutClass: 'flex flex-col md:flex-row justify-center items-center gap-8 md:gap-12',
+                positions: [
+                    { id: 0, name: '过去', colClass: '', meaning: '影响当前状况的过去事件、根源或你曾做出的决定。' },
+                    { id: 1, name: '现在', colClass: '', meaning: '目前的状况、你所处的位置、你的心态或正面临的挑战。' },
+                    { id: 2, name: '未来', colClass: '', meaning: '在当前轨迹下，事情可能的发展方向或最终结果。' }
+                ]
+            },
+            {
+                id: 'choice',
+                name: '二选一牌阵 (5张)',
+                desc: '当你在两个选项之间犹豫不决时（如两份工作、两个决定），此牌阵能为你展示选择不同路径可能带来的短期和长期结果。',
+                layoutClass: 'grid grid-cols-1 md:grid-cols-3 md:grid-rows-3 gap-y-8 gap-x-6 max-w-3xl mx-auto items-center',
+                positions: [
+                    { id: 0, name: '当前处境', colClass: 'md:col-start-2 md:row-start-1 flex justify-center', meaning: '你目前面临选择时的状态、心态或客观环境。' },
+                    { id: 1, name: '选择A现状', colClass: 'md:col-start-1 md:row-start-2 flex justify-center', meaning: '如果你选择 A，短期内会面临的情况或感受。' },
+                    { id: 2, name: '选择A结果', colClass: 'md:col-start-1 md:row-start-3 flex justify-center', meaning: '选择 A 的最终发展或长期影响。' },
+                    { id: 3, name: '选择B现状', colClass: 'md:col-start-3 md:row-start-2 flex justify-center', meaning: '如果你选择 B，短期内会面临的情况或感受。' },
+                    { id: 4, name: '选择B结果', colClass: 'md:col-start-3 md:row-start-3 flex justify-center', meaning: '选择 B 的最终发展或长期影响。' }
+                ]
+            }
+        ];
+
+        // --- 单个卡牌位组件 ---
+        const CardSlot = ({ position, card }) => {
+            return (
+                <div className={`flex flex-col items-center ${position.colClass}`}>
+                    <div className="text-xs md:text-sm text-purple-300 mb-3 font-medium bg-black/60 px-3 py-1 rounded-full border border-purple-500/30 text-center shadow-lg">
+                        {position.name}
+                    </div>
+                    
+                    <div className="relative w-24 h-40 sm:w-32 sm:h-52 md:w-40 md:h-64 perspective">
+                        {card ? (
+                            <div className={`w-full h-full transition-transform duration-[800ms] preserve-3d relative ${card.isFlipped ? 'rotate-y-180' : ''}`}>
+                                {/* 牌背 (3D 对象的默认正面) */}
+                                <div className="absolute w-full h-full backface-hidden bg-indigo-950 border-[3px] border-amber-600 rounded-xl shadow-xl flex items-center justify-center card-back-pattern">
+                                    <div className="w-12 h-12 border border-amber-500/50 rounded-full flex items-center justify-center bg-indigo-900/80">
+                                        <SparklesIcon className="text-amber-500 w-6 h-6" />
+                                    </div>
+                                </div>
+                                
+                                {/* 牌面 (3D 对象的背面，翻转后可见) */}
+                                <div className="absolute w-full h-full backface-hidden rotate-y-180 bg-[#f4ebd8] border-[3px] border-gray-800 rounded-xl shadow-2xl overflow-hidden">
+                                    <div className={`w-full h-full flex flex-col items-center justify-between p-2 md:p-3 relative ${card.isReversed ? 'rotate-180' : ''}`}>
+                                        
+                                        {/* 罗马数字标号 */}
+                                        <div className="text-xs md:text-sm font-serif text-gray-800 text-center border-b border-gray-400 w-full pb-1 z-10 font-bold">
+                                            {card.romanId}
+                                        </div>
+                                        
+                                        {/* 牌面核心图案区 */}
+                                        <div className="flex-1 flex items-center justify-center w-full my-1 relative">
+                                            <div className="w-full h-full border border-gray-400/80 rounded flex items-center justify-center bg-gray-100/50 relative overflow-hidden">
+                                                <MoonIcon className="text-gray-400/20 w-16 h-16 absolute" />
+                                                <span className="font-serif text-lg md:text-2xl text-gray-800 z-10 text-center px-1 font-bold">
+                                                    {card.name.split(' ')[0]}
+                                                </span>
+                                            </div>
+                                        </div>
+                                        
+                                        {/* 英文名称 */}
+                                        <div className="text-[9px] md:text-xs uppercase tracking-widest font-serif text-gray-700 text-center border-t border-gray-400 w-full pt-1 z-10">
+                                            {card.name.split(' ').slice(1).join(' ')}
+                                        </div>
+
+                                    </div>
+                                </div>
+                            </div>
+                        ) : (
+                            <div className="w-full h-full border-2 border-dashed border-purple-500/40 rounded-xl flex items-center justify-center bg-purple-900/20 transition-all">
+                                <span className="text-purple-400/50 text-xs md:text-sm tracking-widest">等待抽牌</span>
+                            </div>
+                        )}
+                    </div>
+
+                    {/* 正逆位指示器 */}
+                    <div className="h-8 mt-3 flex items-center justify-center">
+                        {card && card.isFlipped && (
+                            <div className="flex items-center gap-1 bg-black/60 px-3 py-1 rounded-full border border-gray-700 animate-fade-in-up">
+                                <span className={`text-xs font-bold ${card.isReversed ? 'text-red-400' : 'text-emerald-400'}`}>
+                                    {card.isReversed ? '逆位 (Reversed)' : '正位 (Upright)'}
+                                </span>
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        };
+
+        // --- 主应用组件 ---
+        const App = () => {
+            const [selectedSpreadId, setSelectedSpreadId] = useState(SPREADS[0].id);
+            const [deck, setDeck] = useState([]);
+            const [drawnCards, setDrawnCards] = useState([]);
+            const [isDrawing, setIsDrawing] = useState(false);
+            const [isShuffling, setIsShuffling] = useState(false);
+
+            const currentSpread = SPREADS.find(s => s.id === selectedSpreadId);
+            const isReadingComplete = drawnCards.length === currentSpread.positions.length;
+
+            // 洗牌初始化
+            const shuffleDeck = () => {
+                setIsShuffling(true);
+                let deckCopy = [...MAJOR_ARCANA];
+                // Fisher-Yates 洗牌算法
+                for (let i = deckCopy.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [deckCopy[i], deckCopy[j]] = [deckCopy[j], deckCopy[i]];
+                }
+                setDeck(deckCopy);
+                setDrawnCards([]);
+                
+                setTimeout(() => {
+                    setIsShuffling(false);
+                }, 600);
+            };
+
+            // 当切换牌阵时，重新洗牌
+            useEffect(() => {
+                shuffleDeck();
+            }, [selectedSpreadId]);
+
+            // 抽卡操作
+            const handleDrawCard = () => {
+                if (isReadingComplete || isDrawing || isShuffling || deck.length === 0) return;
+
+                setIsDrawing(true);
+
+                const newDeck = [...deck];
+                const cardData = newDeck.pop(); // 从牌堆顶抽一张
+
+                // 设定正逆位 (30% 概率逆位)
+                const isReversed = Math.random() > 0.7; 
+                const positionIndex = drawnCards.length;
+
+                const newDrawnCard = {
+                    ...cardData,
+                    isReversed,
+                    positionIndex,
+                    isFlipped: false // 初始状态为未翻开
+                };
+
+                setDrawnCards(prev => [...prev, newDrawnCard]);
+                setDeck(newDeck);
+
+                // 延迟触发翻牌动画，让牌先平滑放置在桌面上再翻开
+                setTimeout(() => {
+                    setDrawnCards(prev =>
+                        prev.map(c => c.positionIndex === positionIndex ? { ...c, isFlipped: true } : c)
+                    );
+                    setIsDrawing(false);
+                }, 150); 
+            };
+
+            return (
+                <div className="min-h-screen tarot-bg font-sans selection:bg-purple-500/50 pb-20 no-scrollbar overflow-x-hidden">
+                    
+                    {/* 背景星点点缀 */}
+                    <div className="fixed inset-0 pointer-events-none opacity-[0.03] z-0" 
+                         style={{ backgroundImage: 'radial-gradient(circle, #fff 2px, transparent 2px)', backgroundSize: '60px 60px' }}>
+                    </div>
+
+                    <div className="relative z-10 max-w-6xl mx-auto px-4 pt-10 md:pt-16">
+                        
+                        {/* --- 头部标题 --- */}
+                        <header className="text-center mb-10 md:mb-16">
+                            <h1 className="text-4xl md:text-5xl font-serif text-transparent bg-clip-text bg-gradient-to-r from-amber-200 via-yellow-400 to-amber-200 mb-4 drop-shadow-sm flex items-center justify-center gap-3">
+                                <SparklesIcon className="text-amber-400 w-8 h-8" />
+                                秘境塔罗占卜
+                                <SparklesIcon className="text-amber-400 w-8 h-8" />
+                            </h1>
+                            <p className="text-purple-300 md:text-lg max-w-2xl mx-auto font-light tracking-wide">
+                                集中精神，默念你的问题。牌阵将揭示潜意识的指引与命运的轮廓。
+                            </p>
+                        </header>
+
+                        {/* --- 控制台：牌阵选择与说明 --- */}
+                        <div className="bg-indigo-950/40 backdrop-blur-md border border-purple-500/30 rounded-2xl p-6 shadow-2xl mb-12 max-w-4xl mx-auto">
+                            <div className="flex flex-col md:flex-row gap-8 items-start">
+                                {/* 下拉选择 */}
+                                <div className="w-full md:w-1/3">
+                                    <label className="block text-sm text-purple-300 mb-2 font-medium">选择牌阵类型</label>
+                                    <div className="relative">
+                                        <select
+                                            value={selectedSpreadId}
+                                            onChange={(e) => setSelectedSpreadId(e.target.value)}
+                                            className="w-full appearance-none bg-indigo-900/60 border border-purple-500/50 text-indigo-100 py-3 px-4 rounded-xl focus:outline-none focus:ring-2 focus:ring-amber-500 cursor-pointer shadow-inner transition-colors"
+                                        >
+                                            {SPREADS.map(s => (
+                                                <option key={s.id} value={s.id}>{s.name}</option>
+                                            ))}
+                                        </select>
+                                        <ChevronDownIcon className="absolute right-3 top-3 text-purple-400 pointer-events-none w-6 h-6" />
+                                    </div>
+                                </div>
+                                {/* 牌阵释义 */}
+                                <div className="w-full md:w-2/3 bg-black/40 rounded-xl p-5 border border-indigo-500/20 shadow-inner">
+                                    <h3 className="text-amber-300 font-medium mb-2 flex items-center gap-2">
+                                        <InfoIcon className="w-5 h-5" />
+                                        牌阵用途说明
+                                    </h3>
+                                    <p className="text-gray-300 text-sm md:text-base leading-relaxed mb-4">
+                                        {currentSpread.desc}
+                                    </p>
+                                    <div className="flex flex-wrap gap-2">
+                                        {currentSpread.positions.map((pos, idx) => (
+                                            <span key={idx} className="text-xs bg-purple-900/50 text-purple-200 px-2 py-1.5 rounded border border-purple-700/50">
+                                                第{idx + 1}张: {pos.name}
+                                            </span>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* --- 核心互动区：牌堆与桌面 --- */}
+                        <div className="flex flex-col xl:flex-row gap-8 xl:gap-16 items-center xl:items-start justify-center mb-16">
+                            
+                            {/* 左侧：牌堆 (Deck) */}
+                            <div className="xl:sticky xl:top-24 shrink-0 flex flex-col items-center">
+                                <button
+                                    onClick={handleDrawCard}
+                                    disabled={isReadingComplete || isDrawing || isShuffling}
+                                    className={`relative w-28 h-44 md:w-36 md:h-56 rounded-xl shadow-2xl transition-all duration-300 focus:outline-none group
+                                        ${isReadingComplete ? 'opacity-40 cursor-not-allowed' : 'hover:-translate-y-2 hover:shadow-purple-500/50 cursor-pointer active:scale-95'}
+                                        ${isShuffling ? 'animate-pulse scale-95' : ''}
+                                    `}
+                                >
+                                    {/* 模拟多张牌叠放效果 */}
+                                    <div className="absolute inset-0 bg-indigo-950 border-[3px] border-amber-700 rounded-xl translate-x-2.5 translate-y-2.5 opacity-40"></div>
+                                    <div className="absolute inset-0 bg-indigo-950 border-[3px] border-amber-600 rounded-xl translate-x-1.5 translate-y-1.5 opacity-70"></div>
+                                    
+                                    {/* 顶部可交互牌背 */}
+                                    <div className="absolute inset-0 bg-indigo-950 border-[3px] border-amber-500 rounded-xl flex items-center justify-center card-back-pattern z-10 shadow-inner group-hover:border-amber-400 transition-colors">
+                                        <div className="w-12 h-12 md:w-16 md:h-16 border-2 border-amber-500/50 rounded-full flex items-center justify-center bg-indigo-900/80">
+                                            <MoonIcon className="text-amber-400 w-6 h-6 md:w-8 md:h-8" />
+                                        </div>
+                                    </div>
+                                </button>
+                                
+                                <div className="mt-6 text-center bg-black/40 px-4 py-2 rounded-lg border border-purple-900/50">
+                                    <p className="text-purple-200 font-medium tracking-wider mb-1">
+                                        {isShuffling ? '正在洗牌...' : isReadingComplete ? '抽牌已完成' : '点击牌堆抽取卡牌'}
+                                    </p>
+                                    <p className="text-purple-400/80 text-sm font-mono">
+                                        剩余卡牌: {deck.length} / 22
+                                    </p>
+                                </div>
+                            </div>
+
+                            {/* 右侧：占卜桌面 (Table) */}
+                            <div className="w-full flex-1 bg-black/20 rounded-3xl p-6 md:p-12 border border-purple-900/40 min-h-[400px] flex items-center justify-center shadow-[inset_0_0_50px_rgba(0,0,0,0.5)]">
+                                <div className={`w-full ${currentSpread.layoutClass}`}>
+                                    {currentSpread.positions.map((pos, index) => {
+                                        const card = drawnCards.find(c => c.positionIndex === index);
+                                        return <CardSlot key={`${selectedSpreadId}-${index}`} position={pos} card={card} />
+                                    })}
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* --- 结果解读区 --- */}
+                        {isReadingComplete && (
+                            <div className="mt-8 mb-16 w-full max-w-5xl mx-auto bg-black/50 backdrop-blur-xl border border-amber-500/30 rounded-3xl p-6 md:p-10 shadow-2xl animate-fade-in-up">
+                                <h2 className="text-2xl md:text-3xl font-serif text-amber-400 mb-8 flex items-center justify-center gap-3 border-b border-amber-500/20 pb-6">
+                                    <MoonIcon className="w-6 h-6 md:w-8 md:h-8" />
+                                    占卜结果详细解读
+                                    <MoonIcon className="w-6 h-6 md:w-8 md:h-8" />
+                                </h2>
+                                
+                                <div className="space-y-8 md:space-y-10">
+                                    {currentSpread.positions.map((pos, index) => {
+                                        const drawnCard = drawnCards.find(c => c.positionIndex === index);
+                                        if (!drawnCard) return null;
+                                        return (
+                                            <div key={index} className="flex flex-col md:flex-row gap-5 md:gap-8 items-start border-b border-purple-500/20 pb-8 last:border-0 last:pb-0">
+                                                
+                                                {/* 迷你牌面展示 */}
+                                                <div className="w-20 h-32 md:w-24 md:h-36 shrink-0 bg-[#f4ebd8] rounded-lg border-2 border-gray-600 flex flex-col items-center justify-center shadow-lg relative overflow-hidden mx-auto md:mx-0">
+                                                    <div className={`w-full h-full flex flex-col items-center justify-center p-2 ${drawnCard.isReversed ? 'rotate-180' : ''}`}>
+                                                        <div className="text-[10px] font-serif border-b border-gray-400 w-full text-center text-gray-800">{drawnCard.romanId}</div>
+                                                        <span className="flex-1 flex items-center justify-center text-sm md:text-base font-serif text-gray-800 font-bold text-center">
+                                                            {drawnCard.name.split(' ')[0]}
+                                                        </span>
+                                                    </div>
+                                                </div>
+                                                
+                                                {/* 文字解读 */}
+                                                <div className="flex-1 w-full">
+                                                    <div className="flex flex-wrap items-center gap-3 mb-2">
+                                                        <span className="bg-purple-900/60 text-amber-300 text-xs px-2.5 py-1 rounded border border-purple-500/30 whitespace-nowrap">
+                                                            位置 {index + 1} : {pos.name}
+                                                        </span>
+                                                        <h3 className="text-xl md:text-2xl text-purple-100 font-serif font-bold">
+                                                            {drawnCard.name}
+                                                        </h3>
+                                                        <span className={`text-sm font-bold px-2 py-0.5 rounded ${drawnCard.isReversed ? 'bg-red-900/30 text-red-400' : 'bg-emerald-900/30 text-emerald-400'}`}>
+                                                            {drawnCard.isReversed ? '逆位' : '正位'}
+                                                        </span>
+                                                    </div>
+                                                    
+                                                    <p className="text-gray-400 text-sm md:text-base mb-4 bg-black/30 p-3 rounded-lg border border-gray-800 inline-block">
+                                                        <span className="text-gray-300 font-medium">代表含义：</span>{pos.meaning}
+                                                    </p>
+                                                    
+                                                    <div className="bg-indigo-950/50 border border-indigo-500/30 rounded-xl p-5 shadow-inner">
+                                                        <h4 className="text-amber-400/80 text-sm mb-2 font-medium flex items-center gap-2">
+                                                            <SparklesIcon className="w-4 h-4" /> 
+                                                            牌面启示
+                                                        </h4>
+                                                        <p className="text-indigo-50 leading-relaxed text-base md:text-lg tracking-wide">
+                                                            {drawnCard.isReversed ? drawnCard.rev : drawnCard.up}
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        )
+                                    })}
+                                </div>
+
+                                <div className="mt-12 text-center">
+                                    <button
+                                        onClick={shuffleDeck}
+                                        className="px-8 py-4 bg-gradient-to-r from-purple-700 to-indigo-700 hover:from-purple-600 hover:to-indigo-600 text-white rounded-full shadow-[0_0_20px_rgba(124,58,237,0.4)] transition-all font-medium flex items-center gap-2 mx-auto hover:-translate-y-1 active:translate-y-0"
+                                    >
+                                        <RefreshIcon className="w-5 h-5" />
+                                        重新开始占卜
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+                        
+                    </div>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
